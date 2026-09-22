@@ -3,7 +3,7 @@
 > **Important:** Every time you push a new commit, please write a clear commit message explaining the changes made.
 
 ## Authors
-- Andre Filipe
+- André Correia
 - Daniel Lopez
 - Pablo Moriel
 
