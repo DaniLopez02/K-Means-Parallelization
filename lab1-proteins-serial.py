@@ -1,228 +1,421 @@
 import time
-import csv
-import math
-import random
 import matplotlib.pyplot as plt
-"""
- SCRIPT SUMMARY:
-- STEP 1 (Data Loading): Reads 'proteins.csv' to extract (enzyme, hydrophobicity) 
-  features and sequence lengths for every protein.
+import numpy as np
+import pandas as pd
 
-- STEP 2 (K-Means Engine): Assigns points to closest centroids via Euclidean 
-  distance and recalculates centers using mean coordinates until convergence.
 
-- STEP 3 (Optimal K): Runs K-Means for k=1 to 10 and uses perpendicular distance 
-  to the WCSS line (Elbow Method) to pick the best k automatically.
+proteins = "proteins.csv"
+k_values = range(1, 11)
+max_iterations = 100
+tolerance = 0.0001
+seed = 42
+plot_sample_size = 50_000
 
-- STEP 4 (Sequence Analysis): Identifies the longest protein sequence and 
-  calculates the size and average sequence length of its assigned cluster.
-"""
 
-# STEP 1: LOAD AND PREPROCESS DATA
-def load_dataset(filename="proteins.csv"):
-    #Reads proteins.csv and extracts data"
-    data = []          # Stores (enzyme, hydrofob) 
-    full_records = []  # Stores full row data
-    
-    # Read CSV file using relative path
-    with open(filename, mode='r', encoding='utf-8') as file:
-        reader = csv.DictReader(file)
-        
-        for row in reader:
-            protid = int(row['protid'])
-            enzyme = float(row['enzyme'])
-            hydrofob = float(row['hydrofob'])
-            seq_len = len(row['sequence']) #we only get the length of each sequence
-            
-            # we get enzyme and hydrofob for the k-means algo
-            data.append((enzyme, hydrofob))
-            
-            # Full rows recorded in a dictionary
-            full_records.append({
-                'protid': protid,
-                'enzyme': enzyme,
-                'hydrofob': hydrofob,
-                'seq_len': seq_len
-            })
-            
-    return data, full_records
+def assign_clusters(data, centroids):
+    """
+    Assign every protein to the closest centroid.
 
-# STEP 2: K-MEANS IMPLEMENTATION 
+    data contains [enzyme, hydrofob] for every protein.
+    centroids contains the current centre of every cluster.
+    """
+    # Calculate squared Euclidean distance from each protein
+    # to each centroid.
+    squared_distances = np.sum(
+        (data[:, np.newaxis, :] - centroids[np.newaxis, :, :]) ** 2,
+        axis=2,
+    )
 
-# Calculates Euclidean distance between two points, the  proteins and centroids
-def euclidean_distance(p1, p2):
-    return math.sqrt((p1[0] - p2[0])**2 + (p1[1] - p2[1])**2)
+    # For each protein, return the index of the closest centroid.
+    return np.argmin(squared_distances, axis=1)
 
-# Calculates the mean (x,y) for the cluster
-def calculate_center_mean(group_points):
-    sum_x = 0.0
-    sum_y = 0.0
-    for point in group_points:
-        sum_x += point[0]
-        sum_y += point[1]
-    
-    avg_x = sum_x / len(group_points)
-    avg_y = sum_y / len(group_points)
-    return (avg_x, avg_y)
 
-def kmeans(data, k, max_iters=100):
-    #random seed so results are reproducible
-    random.seed(42)
-    
-    #  Pick k random initial centers from dataset
-    centers = random.sample(data, k)
-    
-    for _ in range(max_iters):
-        # Assign every point to its closest center
-        group_assignments = []
-        for point in data:
-            distances = []
-            
-            # Calculate distance from the point to every center
-            for center in centers:
-                dist = euclidean_distance(point, center)
-                distances.append(dist)
-            
-            # Find the minimum distance and its group index
-            min_dist = min(distances)
-            closest_group = distances.index(min_dist)
-            
-            # Save the assigned group
-            group_assignments.append(closest_group)
-        
-        #  Recalculate centers as the average of each group
-        new_centers = []
-        
-        for group_id in range(k):
-            # Collect all points belonging to each group
-            group_points = []
-            for i in range(len(data)):
-                if group_assignments[i] == group_id:
-                    group_points.append(data[i])
-            
-            # If group has points, calculate mean X (enzyme) and mean Y (hydrofob)
-            if len(group_points) > 0:
-                mean_center = calculate_center_mean(group_points)
-                new_centers.append(mean_center)
-            else:
-                # Keep old center if group is empty
-                new_centers.append(centers[group_id])
-        # Stop if centers dont change 
-        if new_centers == centers:
-            print("Iteration before limit,", _)
+def update_centroids(data, labels, old_centroids, k):
+    """
+    Calculate a new centroid for every cluster.
+
+    A centroid is the average enzyme and hydrofob value
+    of all proteins assigned to that cluster.
+    """
+    centroids = old_centroids.copy()
+
+    for cluster_id in range(k):
+        # Keep only proteins assigned to the current cluster.
+        cluster_points = data[labels == cluster_id]
+
+        # Avoid an error if a cluster has no proteins.
+        # In that case, keep its previous centroid.
+        if len(cluster_points) > 0:
+            centroids[cluster_id] = np.mean(cluster_points, axis=0)
+
+    return centroids
+
+
+def kmeans(
+    data,
+    k,
+    max_iter=max_iterations,
+    tolerance=tolerance,
+    seed=seed,
+):
+    """
+    Run the K-means algorithm.
+
+    Returns:
+        labels: Cluster ID assigned to each protein.
+        centroids: Final coordinates of all centroids.
+        inertia: Total squared distance to assigned centroids.
+        iterations: Number of iterations performed.
+    """
+
+    rng = np.random.default_rng(seed)
+
+    # Select k different proteins randomly as initial centroids.
+    initial_indices = rng.choice(
+        len(data),
+        size=k,
+        replace=False,
+    )
+
+    centroids = data[initial_indices].copy()
+
+    for iteration in range(max_iter):
+        # Step 1: Assign each protein to its nearest centroid.
+        labels = assign_clusters(data, centroids)
+
+        # Step 2: Recalculate centroid positions.
+        new_centroids = update_centroids(
+            data,
+            labels,
+            centroids,
+            k,
+        )
+
+        # Measure how much the centroids moved.
+        centroid_movement = np.linalg.norm(
+            new_centroids - centroids
+        )
+
+        centroids = new_centroids
+
+        # Stop if centroid positions barely change.
+        if centroid_movement < tolerance:
             break
-            
-        centers = new_centers
 
-    #  Calculate total clustering error (WCSS / SSOM)
-    total_error = 0.0
-    for i, point in enumerate(data):
-        assigned_center = centers[group_assignments[i]]
-        total_error += (euclidean_distance(point, assigned_center)) ** 2
-        
-    return centers, group_assignments, total_error
+    # One final assignment using the final centroids.
+    labels = assign_clusters(data, centroids)
 
-# STEP 3: AUTOMATIC OPTIMAL K DETECTION (ELBOW METHOD)
-def find_optimal_k(data, max_k=10):
-    k_values = []
-    wcss_list = []
-    
-    #  Run K-Means for k values from 1 to max_k and save WCSS errors
-    for k in range(1, max_k + 1):
-        _, _, error = kmeans(data, k)
-        k_values.append(k)
-        wcss_list.append(error)
-        
-    # Define the straight line from P1=(k_first, wcss_first) to P2=(k_last, wcss_last)
-    x1 = k_values[0]
-    y1 = wcss_list[0]
-    x2 = k_values[-1]
-    y2 = wcss_list[-1]
-    
-    # Line equation Ax + By + C = 0 coefficients
-    A = y2 - y1
-    B = x1 - x2
-    C = (x2 * y1) - (x1 * y2)
-    
-    #  Calculate distance from each (k, wcss) point to the line
-    max_distance = -1.0
-    optimal_k = k_values[0]
-    
-    for i in range(len(k_values)):
-        x0 = k_values[i]
-        y0 = wcss_list[i]
-        
-        # Perpendicular distance formula to a line: |Ax0 + By0 + C| / sqrt(A^2 + B^2)
-        distance = abs(A * x0 + B * y0 + C) / math.sqrt(A**2 + B**2)
-        
-        if distance > max_distance:
-            max_distance = distance
-            optimal_k = x0
-            
-    return optimal_k, k_values, wcss_list
+    # Inertia is the total squared distance between every protein
+    # and the centroid of its assigned cluster.
+    inertia = float(
+        np.sum((data - centroids[labels]) ** 2)
+    )
+
+    return labels, centroids, inertia, iteration + 1
 
 
-#Find the cluster with the highest sequence length and compute its average sequence length
-# STEP 4: ANALYZE LONGEST SEQUENCE CLUSTER
-def analyze_longest_sequence_cluster(full_records, group_assignments):
-    # 1. Find protein with the longest sequence in the whole dataset
-    max_len = -1
-    longest_protein_index = -1
-    
-    for i in range(len(full_records)):
-        record = full_records[i]
-        if record['seq_len'] > max_len:
-            max_len = record['seq_len']
-            longest_protein_index = i
-            
-    target_record = full_records[longest_protein_index]
-    target_cluster = group_assignments[longest_protein_index]
-    
-    #  Collect all proteins belonging to the same cluster
-    cluster_records = []
-    for i in range(len(full_records)):
-        if group_assignments[i] == target_cluster:
-            cluster_records.append(full_records[i])
-            
-    # Calculate average sequence length in that cluster
-    total_seq_len = 0
-    for record in cluster_records:
-        total_seq_len += record['seq_len']
-        
-    avg_seq_len = total_seq_len / len(cluster_records)
-    
-    return target_record, target_cluster, len(cluster_records), avg_seq_len
+def calculate_elbow(data, k_values):
+    """
+    Run K-means with different values of k.
+
+    The resulting inertia values are used to create the elbow graph.
+    """
+    inertias = []
+
+    for k in k_values:
+        _, _, inertia, iterations = kmeans(
+            data,
+            k,
+            seed=seed + k,
+        )
+
+        inertias.append(inertia)
+
+        print(
+            f"k = {k}: "
+            f"inertia = {inertia:.2f}, "
+            f"iterations = {iterations}"
+        )
+
+    return np.array(inertias)
+
+
+def choose_optimal_k(k_values, inertias):
+    """
+    Choose the elbow point.
+
+    The selected point has the greatest distance from the straight
+    line joining the first and final points of the elbow curve.
+    """
+
+    k_values = np.asarray(list(k_values), dtype=float)
+    inertias = np.asarray(inertias, dtype=float)
+
+    # Normalize both axes from 0 to 1.
+    # This prevents inertia values from dominating k values.
+    x_range = k_values.max() - k_values.min()
+    y_range = inertias.max() - inertias.min()
+
+    if x_range == 0 or y_range == 0:
+        return int(k_values[0])
+
+    x = (k_values - k_values.min()) / x_range
+    y = (inertias - inertias.min()) / y_range
+
+    first_point = np.array([x[0], y[0]])
+    last_point = np.array([x[-1], y[-1]])
+
+    line = last_point - first_point
+    line_length = np.linalg.norm(line)
+
+    if line_length == 0:
+        return int(k_values[0])
+
+    # Perpendicular distance from every elbow point to the line.
+    distances = np.abs(
+        line[0] * (first_point[1] - y)
+        - (first_point[0] - x) * line[1]
+    ) / line_length
+
+    return int(k_values[np.argmax(distances)])
+
+
+def find_longest_sequence_cluster(dataframe):
+    """
+    Find the cluster with the highest sequence length.
+
+    If more than one cluster has the same maximum sequence length,
+    select the one with the greatest hydrofob value.
+
+    Returns:
+        cluster_id
+        maximum_sequence_length
+        average_sequence_length
+    """
+
+    statistics = dataframe.groupby("cluster").agg(
+        max_sequence_length=("sequence_length", "max"),
+        average_sequence_length=("sequence_length", "mean"),
+        maximum_hydrofob=("hydrofob", "max"),
+    )
+
+    highest_length = statistics["max_sequence_length"].max()
+
+    candidates = statistics[
+        statistics["max_sequence_length"] == highest_length
+    ]
+
+    selected_cluster = candidates["maximum_hydrofob"].idxmax()
+
+    return (
+        int(selected_cluster),
+        int(
+            statistics.loc[
+                selected_cluster,
+                "max_sequence_length",
+            ]
+        ),
+        float(
+            statistics.loc[
+                selected_cluster,
+                "average_sequence_length",
+            ]
+        ),
+    )
+
+
+def create_plots(
+    k_values,
+    inertias,
+    optimal_k,
+    dataframe,
+    labels,
+    centroids,
+):
+    """
+    Create all required plots after timing has finished.
+
+    The scatter plot uses only a random sample for visibility.
+    K-means itself always uses the full dataset.
+    """
+    figures = []
+
+    # Plot 1: Elbow graph
+    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
+
+    elbow_axis.plot(
+        list(k_values),
+        inertias,
+        marker="o",
+    )
+
+    elbow_axis.axvline(
+        optimal_k,
+        color="red",
+        linestyle="--",
+        label=f"Chosen k = {optimal_k}",
+    )
+
+    elbow_axis.set_title("Elbow graph")
+    elbow_axis.set_xlabel("Number of clusters (k)")
+    elbow_axis.set_ylabel("Inertia")
+    elbow_axis.legend()
+    elbow_axis.grid(alpha=0.3)
+
+    figures.append(elbow_figure)
+
+    # Plot 2: Clusters and centroids
+    sample_size = min(plot_sample_size, len(dataframe))
+
+    rng = np.random.default_rng(seed)
+
+    sample_indices = rng.choice(
+        len(dataframe),
+        size=sample_size,
+        replace=False,
+    )
+
+    clusters_figure, clusters_axis = plt.subplots(figsize=(9, 6))
+
+    clusters_axis.scatter(
+        dataframe["enzyme"].to_numpy()[sample_indices],
+        dataframe["hydrofob"].to_numpy()[sample_indices],
+        c=labels[sample_indices],
+        cmap="tab10",
+        s=5,
+        alpha=0.5,
+    )
+
+    # Draw final centroids as large black X markers.
+    clusters_axis.scatter(
+        centroids[:, 0],
+        centroids[:, 1],
+        c="black",
+        marker="X",
+        s=180,
+        label="Centroids",
+    )
+
+    clusters_axis.set_title(
+        f"K-means clusters (k = {optimal_k})"
+    )
+    clusters_axis.set_xlabel("Enzyme")
+    clusters_axis.set_ylabel("Hydrofob")
+    clusters_axis.legend()
+
+    figures.append(clusters_figure)
+
+    # Plot 3: Heat map of centroid attributes
+    heatmap_figure, heatmap_axis = plt.subplots(figsize=(7, 5))
+
+    image = heatmap_axis.imshow(
+        centroids,
+        cmap="viridis",
+        aspect="auto",
+    )
+
+    heatmap_axis.set_title("Heat map of cluster centroids")
+    heatmap_axis.set_xlabel("Attribute")
+    heatmap_axis.set_ylabel("Cluster")
+
+    heatmap_axis.set_xticks(
+        [0, 1],
+        labels=["enzyme", "hydrofob"],
+    )
+
+    heatmap_axis.set_yticks(
+        range(len(centroids)),
+        labels=[
+            f"Cluster {cluster_id}"
+            for cluster_id in range(len(centroids))
+        ],
+    )
+
+    heatmap_figure.colorbar(
+        image,
+        ax=heatmap_axis,
+        label="Centroid value",
+    )
+
+    figures.append(heatmap_figure)
+
+    return figures
+
+
+def main():
+    # Timing starts before the CSV is read.
+    start_time = time.perf_counter()
+
+    # Load the dataset.
+    dataframe = pd.read_csv(proteins)
+
+    # Calculate sequence length in memory only.
+    # proteins.csv is not modified.
+    dataframe["sequence_length"] = dataframe["sequence"].str.len()
+
+    # K-means uses only the two required numerical attributes.
+    data = dataframe[
+        ["enzyme", "hydrofob"]
+    ].to_numpy(dtype=np.float64)
+
+    print(f"Rows read: {len(dataframe):,}")
+    print("Calculating elbow values...")
+
+    # Test values of k from 1 to 10.
+    inertias = calculate_elbow(data, k_values)
+
+    # Select the optimum number of clusters.
+    optimal_k = choose_optimal_k(k_values, inertias)
+
+    print(f"Chosen optimal k: {optimal_k}")
+    print("Running final K-means clustering...")
+
+    # Run final clustering with selected k.
+    labels, centroids, final_inertia, final_iterations = kmeans(
+        data,
+        optimal_k,
+    )
+
+    # Add cluster labels only to the in-memory DataFrame.
+    dataframe["cluster"] = labels
+
+    # Find the required sequence-length result.
+    cluster_id, maximum_length, average_length = (
+        find_longest_sequence_cluster(dataframe)
+    )
+
+    # Timing stops before plots are created and displayed.
+    end_time = time.perf_counter()
+    execution_time = end_time - start_time
+
+    print()
+    print(f"Final inertia: {final_inertia:.2f}")
+    print(f"Final K-means iterations: {final_iterations}")
+
+    print(
+        "Cluster with highest sequence length -> "
+        f"id: {cluster_id}, "
+        f"highest value: {maximum_length}, "
+        f"average sequence length: {average_length:.2f}"
+    )
+
+    print(f"Execution time (serial): {execution_time:.4f} seconds")
+
+    # Create and show figures after timing is complete.
+    figures = create_plots(
+        k_values,
+        inertias,
+        optimal_k,
+        dataframe,
+        labels,
+        centroids,
+    )
+
+    for figure in figures:
+        figure.tight_layout()
+
+    plt.show()
 
 
 if __name__ == "__main__":
-    # Start timer
-    start_time = time.time()
-    
-    # Run Step 1: Load data
-    data_points, dataset_records_dic = load_dataset("proteins.csv")
-    
-    # Run Step 3: Find optimal k automatically
-    optimal_k, k_vals, wcss_vals = find_optimal_k(data_points, max_k=10)
-    
-    # Run Step 2: Final clustering with optimal k
-    final_centers, final_group_assignments, final_error = kmeans(data_points, k=optimal_k)
-    
-    # Run Step 4: Sequence analysis
-    longest_protein, cluster_id, cluster_size, avg_seq_len = analyze_longest_sequence_cluster(
-        dataset_records_dic, final_group_assignments
-    )
-    
-    # Stop timer
-    end_time = time.time()
-    
-    # Print results
-    print(f"[STEP 1 DONE] Loaded {len(data_points)} rows")
-    print(f"[STEP 3 DONE] Automatically detected optimal k = {optimal_k}")
-    print(f"[STEP 2 DONE] K-Means completed for k={optimal_k}")
-    print(f"\n[STEP 4 DONE] Longest Sequence Analysis:")
-    print(f" - Longest protein ID: {longest_protein['protid']}")
-    print(f" - Max sequence length: {longest_protein['seq_len']}")
-    print(f" - Assigned Cluster ID: {cluster_id}")
-    print(f" - Total proteins in this cluster: {cluster_size}")
-    print(f" - Average sequence length in this cluster: {avg_seq_len:.2f}")
-    print(f"\nTotal execution time: {end_time - start_time:.4f} seconds")
+    main()
