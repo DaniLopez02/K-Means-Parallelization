@@ -243,60 +243,86 @@ def create_plots(
     labels,
     centroids,
 ):
-    """Create all three figures after the execution timer stops."""
+    """
+    Create all required plots after timing has finished.
+    """
     figures = []
 
-    # Plot 1: Elbow graph.
-    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
+    # Plot 1: Elbow graph with the perpendicular distance
+    proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
 
-    elbow_axis.plot(
+    proj_axis.plot(
         list(k_values),
         inertias,
-        marker="o",
-        label="Inertia",
-    )
-
-    # The straight line used to find the elbow.
-    elbow_axis.plot(
-        [min(k_values), max(k_values)],
-        [inertias[0], inertias[-1]],
-        color="gray",
-        linestyle=":",
-        label="Reference line",
-    )
-
-    elbow_axis.axvline(
-        optimal_k,
-        color="red",
+        color="black",
         linestyle="--",
-        label=f"Chosen k = {optimal_k}",
+        marker="o",
+        markerfacecolor="white",
+        markeredgecolor="black",
+        label="Inertia (WCSS)",
     )
 
-    elbow_axis.set_title("Elbow graph")
-    elbow_axis.set_xlabel("Number of clusters (k)")
-    elbow_axis.set_ylabel("Inertia")
-    elbow_axis.legend()
-    elbow_axis.grid(alpha=0.3)
+    # Perpendicular line with the highest distance from the elbow curve to the line connecting the first and last points.
+    k_arr = np.asarray(list(k_values), dtype=float)
+    x_range = k_arr.max() - k_arr.min()
+    y_range = inertias.max() - inertias.min()
 
-    figures.append(elbow_figure)
+    x_norm = (k_arr - k_arr.min()) / x_range
+    y_norm = (inertias - inertias.min()) / y_range
 
-    # Plot 2: Cluster scatter plot.
-    number_points_to_plot = min(
-        plot_sample_size,
-        len(dataframe),
+    p1_norm = np.array([x_norm[0], y_norm[0]])
+    p2_norm = np.array([x_norm[-1], y_norm[-1]])
+
+    opt_idx = list(k_values).index(optimal_k)
+    p0_norm = np.array([x_norm[opt_idx], y_norm[opt_idx]])
+
+    line_vec = p2_norm - p1_norm
+    t = np.dot(p0_norm - p1_norm, line_vec) / np.dot(line_vec, line_vec)
+    proj_norm = p1_norm + t * line_vec
+
+    proj_x = proj_norm[0] * x_range + k_arr.min()
+    proj_y = proj_norm[1] * y_range + inertias.min()
+
+    # Base line from k1 to k10
+    proj_axis.plot(
+        [k_arr[0], k_arr[-1]],
+        [inertias[0], inertias[-1]],
+        color="#d95f02",
+        linewidth=1.5,
+        label="Baseline",
     )
+
+    # Perpendicular distance 
+    proj_axis.plot(
+        [optimal_k, proj_x],
+        [inertias[opt_idx], proj_y],
+        color="#377eb8",
+        linestyle="--",
+        linewidth=1.5,
+        label=f"Perpendicular distance (k={optimal_k})",
+    )
+
+    proj_axis.set_title("Elbow Method with Distance Projection")
+    proj_axis.set_xlabel("Number of clusters (k)")
+    proj_axis.set_ylabel("Inertia")
+    proj_axis.legend()
+    proj_axis.grid(alpha=0.3)
+    proj_axis.set_xticks(list(k_values))
+
+    figures.append(proj_figure)
+
+    # Plot 3: Clusters and centroids
+    sample_size = min(plot_sample_size, len(dataframe))
 
     rng = np.random.default_rng(seed)
 
     sample_indices = rng.choice(
         len(dataframe),
-        size=number_points_to_plot,
+        size=sample_size,
         replace=False,
     )
 
-    clusters_figure, clusters_axis = plt.subplots(
-        figsize=(9, 6)
-    )
+    clusters_figure, clusters_axis = plt.subplots(figsize=(9, 6))
 
     clusters_axis.scatter(
         dataframe["enzyme"].to_numpy()[sample_indices],
@@ -325,10 +351,8 @@ def create_plots(
 
     figures.append(clusters_figure)
 
-    # Plot 3: Heatmap of centroid values.
-    heatmap_figure, heatmap_axis = plt.subplots(
-        figsize=(7, 5)
-    )
+    # Plot 4: Heat map of centroid attributes
+    heatmap_figure, heatmap_axis = plt.subplots(figsize=(7, 5))
 
     image = heatmap_axis.imshow(
         centroids,
