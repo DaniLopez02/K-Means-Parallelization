@@ -234,13 +234,10 @@ def create_plots(
 ):
     """
     Create all required plots after timing has finished.
-
-    The scatter plot uses only a random sample for visibility.
-    K-means itself always uses the full dataset.
     """
     figures = []
 
-    # Plot 1: Elbow graph
+    # Plot 1: Elbow graph original
     elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
 
     elbow_axis.plot(
@@ -264,7 +261,70 @@ def create_plots(
 
     figures.append(elbow_figure)
 
-    # Plot 2: Clusters and centroids
+    # Plot 2: Elbow graph with the perpendicular distance
+    proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
+
+    proj_axis.plot(
+        list(k_values),
+        inertias,
+        color="black",
+        linestyle="--",
+        marker="o",
+        markerfacecolor="white",
+        markeredgecolor="black",
+        label="Inertia (WCSS)",
+    )
+
+    # Perpendicular line with the highest distance from the elbow curve to the line connecting the first and last points.
+    k_arr = np.asarray(list(k_values), dtype=float)
+    x_range = k_arr.max() - k_arr.min()
+    y_range = inertias.max() - inertias.min()
+
+    x_norm = (k_arr - k_arr.min()) / x_range
+    y_norm = (inertias - inertias.min()) / y_range
+
+    p1_norm = np.array([x_norm[0], y_norm[0]])
+    p2_norm = np.array([x_norm[-1], y_norm[-1]])
+
+    opt_idx = list(k_values).index(optimal_k)
+    p0_norm = np.array([x_norm[opt_idx], y_norm[opt_idx]])
+
+    line_vec = p2_norm - p1_norm
+    t = np.dot(p0_norm - p1_norm, line_vec) / np.dot(line_vec, line_vec)
+    proj_norm = p1_norm + t * line_vec
+
+    proj_x = proj_norm[0] * x_range + k_arr.min()
+    proj_y = proj_norm[1] * y_range + inertias.min()
+
+    # Base line from k1 to k10
+    proj_axis.plot(
+        [k_arr[0], k_arr[-1]],
+        [inertias[0], inertias[-1]],
+        color="#d95f02",
+        linewidth=1.5,
+        label="Baseline",
+    )
+
+    # Perpendicular distance 
+    proj_axis.plot(
+        [optimal_k, proj_x],
+        [inertias[opt_idx], proj_y],
+        color="#377eb8",
+        linestyle="--",
+        linewidth=1.5,
+        label=f"Perpendicular distance (k={optimal_k})",
+    )
+
+    proj_axis.set_title("Elbow Method with Distance Projection")
+    proj_axis.set_xlabel("Number of clusters (k)")
+    proj_axis.set_ylabel("Inertia")
+    proj_axis.legend()
+    proj_axis.grid(alpha=0.3)
+    proj_axis.set_xticks(list(k_values))
+
+    figures.append(proj_figure)
+
+    # Plot 3: Clusters and centroids
     sample_size = min(plot_sample_size, len(dataframe))
 
     rng = np.random.default_rng(seed)
@@ -286,7 +346,6 @@ def create_plots(
         alpha=0.5,
     )
 
-    # Draw final centroids as large black X markers.
     clusters_axis.scatter(
         centroids[:, 0],
         centroids[:, 1],
@@ -305,7 +364,7 @@ def create_plots(
 
     figures.append(clusters_figure)
 
-    # Plot 3: Heat map of centroid attributes
+    # Plot 4: Heat map of centroid attributes
     heatmap_figure, heatmap_axis = plt.subplots(figsize=(7, 5))
 
     image = heatmap_axis.imshow(
@@ -340,7 +399,6 @@ def create_plots(
     figures.append(heatmap_figure)
 
     return figures
-
 
 def main():
     # Timing starts before the CSV is read.
@@ -415,7 +473,7 @@ def main():
         figure.tight_layout()
 
     plt.show()
-
+    
 
 if __name__ == "__main__":
     main()
