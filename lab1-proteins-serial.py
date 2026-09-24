@@ -237,31 +237,7 @@ def create_plots(
     """
     figures = []
 
-    # Plot 1: Elbow graph original
-    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
-
-    elbow_axis.plot(
-        list(k_values),
-        inertias,
-        marker="o",
-    )
-
-    elbow_axis.axvline(
-        optimal_k,
-        color="red",
-        linestyle="--",
-        label=f"Chosen k = {optimal_k}",
-    )
-
-    elbow_axis.set_title("Elbow graph")
-    elbow_axis.set_xlabel("Number of clusters (k)")
-    elbow_axis.set_ylabel("Inertia")
-    elbow_axis.legend()
-    elbow_axis.grid(alpha=0.3)
-
-    figures.append(elbow_figure)
-
-    # Plot 2: Elbow graph with the perpendicular distance
+    # Plot 1: Elbow graph with the perpendicular distance
     proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
 
     proj_axis.plot(
