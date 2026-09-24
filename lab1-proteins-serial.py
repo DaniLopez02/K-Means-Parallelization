@@ -243,7 +243,24 @@ def create_plots(
     proj_axis.plot(
         list(k_values),
         inertias,
+<<<<<<< Updated upstream
         color="black",
+=======
+        marker="o",
+    )
+    # Reference line used by the maximum-distance elbow method.
+    elbow_axis.plot(
+        [min(k_values), max(k_values)],
+        [inertias[0], inertias[-1]],
+        color="gray",
+        linestyle=":",
+        label="Reference line",
+    )
+
+    elbow_axis.axvline(
+        optimal_k,
+        color="red",
+>>>>>>> Stashed changes
         linestyle="--",
         marker="o",
         markerfacecolor="white",
