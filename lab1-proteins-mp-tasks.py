@@ -1,9 +1,10 @@
-import multiprocessing as mp
+"""Multiprocessing across the independent K-means elbow tasks."""
+
+import multiprocessing
 import time
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
 
 proteins = "proteins.csv"
 k_values = range(1, 11)
@@ -11,76 +12,33 @@ max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
-workers = 4
 
 
-def assign_chunk(task):
-    """
-    Assign one chunk of proteins to their nearest centroids.
-
-    This function runs in a worker process.
-    """
-    data_chunk, centroids = task
-
-    proteins = data_chunk[:, np.newaxis, :]
-    cluster_centres = centroids[np.newaxis, :, :]
-
+def assign_clusters(data, centroids):
     squared_distances = np.sum(
-        (proteins - cluster_centres) ** 2,
+        (data[:, np.newaxis, :] - centroids[np.newaxis, :, :]) ** 2,
         axis=2,
     )
-
     return np.argmin(squared_distances, axis=1)
 
 
-
-def assign_clusters_parallel(data, centroids, pool, number_of_workers):
-    """
-    Split the proteins, send chunks to workers, and join their labels.
-
-    The data chunks are sent again on every K-means iteration.
-    """
-    chunks = np.array_split(data, number_of_workers)
-
-    tasks = [
-        (chunk, centroids)
-        for chunk in chunks
-    ]
-
-    # pool.map preserves the order of tasks.
-    label_chunks = pool.map(assign_chunk, tasks)
-
-    return np.concatenate(label_chunks)
-
-
 def update_centroids(data, labels, old_centroids, k):
-    """Calculate a new mean centroid for each cluster."""
     centroids = old_centroids.copy()
-
     for cluster_id in range(k):
         cluster_points = data[labels == cluster_id]
-
-        # Retain the previous centroid if the cluster is empty.
         if len(cluster_points) > 0:
-            centroids[cluster_id] = np.mean(
-                cluster_points,
-                axis=0,
-            )
-
+            centroids[cluster_id] = np.mean(cluster_points, axis=0)
     return centroids
 
 
 def kmeans(
     data,
     k,
-    pool,
-    number_of_workers,
     max_iter=max_iterations,
     tolerance=tolerance,
-    random_seed=seed,
+    seed=seed,
 ):
-    """Run K-means using worker processes for cluster assignment."""
-    rng = np.random.default_rng(random_seed)
+    rng = np.random.default_rng(seed)
 
     initial_indices = rng.choice(
         len(data),
@@ -91,15 +49,7 @@ def kmeans(
     centroids = data[initial_indices].copy()
 
     for iteration in range(max_iter):
-        # The workers assign different chunks of proteins.
-        labels = assign_clusters_parallel(
-            data,
-            centroids,
-            pool,
-            number_of_workers,
-        )
-
-        # The main process recalculates centroids from all proteins.
+        labels = assign_clusters(data, centroids)
         new_centroids = update_centroids(
             data,
             labels,
@@ -107,45 +57,44 @@ def kmeans(
             k,
         )
 
-        centroid_movement = np.linalg.norm(
-            new_centroids - centroids
-        )
-
+        centroid_movement = np.linalg.norm(new_centroids - centroids)
         centroids = new_centroids
 
         if centroid_movement < tolerance:
             break
 
-    # Assign proteins once more using the final centroids.
-    labels = assign_clusters_parallel(
-        data,
-        centroids,
-        pool,
-        number_of_workers,
-    )
-
-    inertia = float(
-        np.sum((data - centroids[labels]) ** 2)
-    )
+    labels = assign_clusters(data, centroids)
+    inertia = float(np.sum((data - centroids[labels]) ** 2))
 
     return labels, centroids, inertia, iteration + 1
 
 
-def calculate_elbow(data, k_values, pool, number_of_workers):
-    """Calculate the inertia for each candidate number of clusters."""
+# --- FUNCIÓN TRABAJADORA PARA MULTIPROCESSING ---
+def _run_kmeans_worker(data, k, base_seed):
+    """Ejecuta una sola instancia de K-means dentro de un proceso hijo."""
+    _, _, inertia, iterations = kmeans(
+        data,
+        k,
+        seed=base_seed + k,
+    )
+    return k, inertia, iterations
+
+
+def calculate_elbow_parallel(data, k_values):
+    """Ejecuta K-means para todos los valores de k en paralelo sobre los núcleos de la CPU."""
+    args = [(data, k, seed) for k in k_values]
+
+    num_cores = multiprocessing.cpu_count()
+
+    with multiprocessing.Pool(processes=num_cores) as pool:
+        results = pool.starmap(_run_kmeans_worker, args, chunksize=1)
+
+    # Reordenar por k para asegurar la consistencia de la salida
+    results.sort(key=lambda item: item[0])
+
     inertias = []
-
-    for k in k_values:
-        _, _, inertia, iterations = kmeans(
-            data,
-            k,
-            pool,
-            number_of_workers,
-            random_seed=seed + k,
-        )
-
+    for k, inertia, iterations in results:
         inertias.append(inertia)
-
         print(
             f"k = {k}: "
             f"inertia = {inertia:.2f}, "
@@ -156,28 +105,16 @@ def calculate_elbow(data, k_values, pool, number_of_workers):
 
 
 def choose_optimal_k(k_values, inertias):
-    """
-    Choose the elbow point farthest from the straight line
-    joining the first and final points of the elbow curve.
-    """
-    values_of_k = np.asarray(
-        list(k_values),
-        dtype=float,
-    )
+    k_values = np.asarray(list(k_values), dtype=float)
+    inertias = np.asarray(inertias, dtype=float)
 
-    inertias = np.asarray(
-        inertias,
-        dtype=float,
-    )
-
-    x_range = values_of_k.max() - values_of_k.min()
+    x_range = k_values.max() - k_values.min()
     y_range = inertias.max() - inertias.min()
 
     if x_range == 0 or y_range == 0:
-        return int(values_of_k[0])
+        return int(k_values[0])
 
-    # Put both axes on a 0-to-1 scale before comparing distances.
-    x = (values_of_k - values_of_k.min()) / x_range
+    x = (k_values - k_values.min()) / x_range
     y = (inertias - inertias.min()) / y_range
 
     first_point = np.array([x[0], y[0]])
@@ -187,23 +124,16 @@ def choose_optimal_k(k_values, inertias):
     line_length = np.linalg.norm(line)
 
     if line_length == 0:
-        return int(values_of_k[0])
+        return int(k_values[0])
 
     distances = np.abs(
-        line[0] * (first_point[1] - y)
-        - (first_point[0] - x) * line[1]
+        line[0] * (first_point[1] - y) - (first_point[0] - x) * line[1]
     ) / line_length
 
-    return int(values_of_k[np.argmax(distances)])
+    return int(k_values[np.argmax(distances)])
 
 
 def find_longest_sequence_cluster(dataframe):
-    """
-    Find the cluster containing the greatest sequence length.
-
-    If multiple clusters tie, choose the cluster with
-    the highest hydrofob value.
-    """
     statistics = dataframe.groupby("cluster").agg(
         max_sequence_length=("sequence_length", "max"),
         average_sequence_length=("sequence_length", "mean"),
@@ -243,12 +173,33 @@ def create_plots(
     labels,
     centroids,
 ):
-    """
-    Create all required plots after timing has finished.
-    """
     figures = []
 
-    # Plot 1: Elbow graph with the perpendicular distance
+    # Plot 1: Elbow graph original
+    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
+
+    elbow_axis.plot(
+        list(k_values),
+        inertias,
+        marker="o",
+    )
+
+    elbow_axis.axvline(
+        optimal_k,
+        color="red",
+        linestyle="--",
+        label=f"Chosen k = {optimal_k}",
+    )
+
+    elbow_axis.set_title("Elbow graph")
+    elbow_axis.set_xlabel("Number of clusters (k)")
+    elbow_axis.set_ylabel("Inertia")
+    elbow_axis.legend()
+    elbow_axis.grid(alpha=0.3)
+
+    figures.append(elbow_figure)
+
+    # Plot 2: Elbow graph with the perpendicular distance
     proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
 
     proj_axis.plot(
@@ -262,7 +213,6 @@ def create_plots(
         label="Inertia (WCSS)",
     )
 
-    # Perpendicular line with the highest distance from the elbow curve to the line connecting the first and last points.
     k_arr = np.asarray(list(k_values), dtype=float)
     x_range = k_arr.max() - k_arr.min()
     y_range = inertias.max() - inertias.min()
@@ -283,7 +233,6 @@ def create_plots(
     proj_x = proj_norm[0] * x_range + k_arr.min()
     proj_y = proj_norm[1] * y_range + inertias.min()
 
-    # Base line from k1 to k10
     proj_axis.plot(
         [k_arr[0], k_arr[-1]],
         [inertias[0], inertias[-1]],
@@ -292,7 +241,6 @@ def create_plots(
         label="Baseline",
     )
 
-    # Perpendicular distance 
     proj_axis.plot(
         [optimal_k, proj_x],
         [inertias[opt_idx], proj_y],
@@ -389,52 +337,30 @@ def create_plots(
 
 
 def main():
-    # Include loading and all computations in the measured time.
     start_time = time.perf_counter()
 
     dataframe = pd.read_csv(proteins)
-
-    # This column is created in memory; proteins.csv is unchanged.
     dataframe["sequence_length"] = dataframe["sequence"].str.len()
 
     data = dataframe[
         ["enzyme", "hydrofob"]
     ].to_numpy(dtype=np.float64)
 
-    number_of_workers = min(workers, len(data))
-
     print(f"Rows read: {len(dataframe):,}")
-    print(f"Worker processes: {number_of_workers}")
+    print("Calculating elbow values...")
 
-    # Reuse the same worker pool for every k and the final run.
-    context = mp.get_context("spawn")
+    # CÁLCULO PARALELIZADO
+    inertias = calculate_elbow_parallel(data, k_values)
 
-    with context.Pool(processes=number_of_workers) as pool:
-        print("Calculating elbow values...")
+    optimal_k = choose_optimal_k(k_values, inertias)
 
-        inertias = calculate_elbow(
-            data,
-            k_values,
-            pool,
-            number_of_workers,
-        )
+    print(f"Chosen optimal k: {optimal_k}")
+    print("Running final K-means clustering...")
 
-        optimal_k = choose_optimal_k(
-            k_values,
-            inertias,
-        )
-
-        print(f"Chosen optimal k: {optimal_k}")
-        print("Running final K-means clustering...")
-
-        labels, centroids, final_inertia, final_iterations = (
-            kmeans(
-                data,
-                optimal_k,
-                pool,
-                number_of_workers,
-            )
-        )
+    labels, centroids, final_inertia, final_iterations = kmeans(
+        data,
+        optimal_k,
+    )
 
     dataframe["cluster"] = labels
 
@@ -442,8 +368,8 @@ def main():
         find_longest_sequence_cluster(dataframe)
     )
 
-    # End timing before producing or displaying figures.
-    execution_time = time.perf_counter() - start_time
+    end_time = time.perf_counter()
+    execution_time = end_time - start_time
 
     print()
     print(f"Final inertia: {final_inertia:.2f}")
@@ -457,7 +383,7 @@ def main():
     )
 
     print(
-        f"Execution time (multiprocessing basic): "
+        "Execution time (multiprocessing, task parallelism): "
         f"{execution_time:.4f} seconds"
     )
 
@@ -477,4 +403,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

@@ -1,4 +1,7 @@
-import multiprocessing
+"""Threading across the independent K-means elbow tasks."""
+
+from multiprocessing.dummy import Pool as ThreadPool
+from os import cpu_count
 import time
 import matplotlib.pyplot as plt
 import numpy as np
@@ -67,9 +70,9 @@ def kmeans(
     return labels, centroids, inertia, iteration + 1
 
 
-# --- FUNCIÓN TRABAJADORA PARA MULTIPROCESSING ---
-def _run_kmeans_worker(data, k, base_seed):
-    """Ejecuta una sola instancia de K-means dentro de un proceso hijo."""
+# --- WORKER TASK FOR THREADING ---
+def _run_kmeans_task(data, k, base_seed):
+    """Run one K-means instance inside a worker thread."""
     _, _, inertia, iterations = kmeans(
         data,
         k,
@@ -82,10 +85,10 @@ def calculate_elbow_parallel(data, k_values):
     """Ejecuta K-means para todos los valores de k en paralelo sobre los núcleos de la CPU."""
     args = [(data, k, seed) for k in k_values]
 
-    num_cores = multiprocessing.cpu_count()
+    num_threads = cpu_count() or 1
 
-    with multiprocessing.Pool(processes=num_cores) as pool:
-        results = pool.starmap(_run_kmeans_worker, args, chunksize=1)
+    with ThreadPool(processes=num_threads) as pool:
+        results = pool.starmap(_run_kmeans_task, args, chunksize=1)
 
     # Reordenar por k para asegurar la consistencia de la salida
     results.sort(key=lambda item: item[0])
@@ -380,7 +383,10 @@ def main():
         f"average sequence length: {average_length:.2f}"
     )
 
-    print(f"Execution time (parallel): {execution_time:.4f} seconds")
+    print(
+        "Execution time (threading, task parallelism): "
+        f"{execution_time:.4f} seconds"
+    )
 
     figures = create_plots(
         k_values,
@@ -398,5 +404,4 @@ def main():
 
 
 if __name__ == "__main__":
-    multiprocessing.freeze_support()
     main()
