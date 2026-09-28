@@ -5,15 +5,17 @@ import time
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import os
 
 
-proteins = "proteins.csv"
+proteins = "proteins2.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
-threads = 4
+#Count the optimal numebr of threads but we could create whatever number we want
+threads = os.cpu_count()
 
 
 def assign_chunk(task):

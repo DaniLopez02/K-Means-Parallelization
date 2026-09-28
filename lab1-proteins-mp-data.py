@@ -7,13 +7,15 @@ import numpy as np
 import pandas as pd
 
 
-proteins = "proteins.csv"
+proteins = "proteins2.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
-workers = 4
+
+# Detects the cores automatically
+workers = mp.cpu_count()
 
 
 def assign_chunk(task):
@@ -395,6 +397,7 @@ def main():
     start_time = time.perf_counter()
 
     dataframe = pd.read_csv(proteins)
+    print("Workers:", workers)
 
     # This column is created in memory; proteins.csv is unchanged.
     dataframe["sequence_length"] = dataframe["sequence"].str.len()

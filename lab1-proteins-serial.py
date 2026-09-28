@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 
-proteins = "proteins.csv"
+proteins = "proteins2.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001

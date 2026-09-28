@@ -1,0 +1,24 @@
+Daniel Lopez (2000000 dataset)
+
+    Hardware Parameter	    Specification Details
+    Laptop Model            - HP OMEN 15-en0xxx
+    Processor (CPU)         - AMD Ryzen 7 4800H (8 Cores / 16 Threads @ 2.9 GHz)
+    System Memory (RAM)     - 16 GB DDR4
+    Operating System        - Windows 11 Home 64-bit
+
+    -lab1-proteins-mp-data          -Execution time (multiprocessing, data parallelism): 60.2606 seconds (16 workers) 
+    -lab1-proteins-mp-tasks         -Execution time (multiprocessing, task parallelism): 43.6575 seconds (16 workers)
+
+    -lab1-proteins-th-data          -Execution time (threading, data parallelism): 51.0952 seconds
+    -lab1-proteins-th-tasks         -Execution time (threading, task parallelism): 40.6382 seconds
+
+    -lab1-proteins-serial           -Execution time (serial): 70.3763 seconds
+-----------------------------------------------------------------------------
+Explication: In the current benchmarks, multithreading with task parallelism (th-tasks at 40.64s) achieves the fastest e
+xecution time for 2,000,000 records because all worker threads share the same RAM address space without data-copying overhead,
+while NumPy’s internal C code releases Python's Global Interpreter Lock (GIL) during heavy matrix operations
+(np.sum, np.argmin), allowing true parallel execution. However, if the algorithm were rewritten in pure, native Python 
+without NumPy, the performance hierarchy would shift drastically toward multiprocessing: pure Python code forces the GIL 
+to remain fully active, completely bottlenecking multithreading into single-core sequential execution, whereas 
+multiprocessing bypasses the GIL entirely by spawning isolated Python interpreters across all 16 CPU cores, making its 
+core-scaling benefits vastly outweigh the memory-serialization (IPC) overhead.

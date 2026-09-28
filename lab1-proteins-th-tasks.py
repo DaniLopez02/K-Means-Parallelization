@@ -1,18 +1,23 @@
 """Threading across the independent K-means elbow tasks."""
 
 from multiprocessing.dummy import Pool as ThreadPool
-from os import cpu_count
+import os
 import time
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-proteins = "proteins.csv"
+proteins = "proteins2.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
+
+#SpeedUp Serial execution (2000000 dataset)
+serial_execution_time = 70.3763  
+
+threads = os.cpu_count()
 
 
 def assign_clusters(data, centroids):
@@ -85,7 +90,7 @@ def calculate_elbow_parallel(data, k_values):
     """Ejecuta K-means para todos los valores de k en paralelo sobre los núcleos de la CPU."""
     args = [(data, k, seed) for k in k_values]
 
-    num_threads = cpu_count() or 1
+    num_threads = threads
 
     with ThreadPool(processes=num_threads) as pool:
         results = pool.starmap(_run_kmeans_task, args, chunksize=1)
@@ -173,32 +178,9 @@ def create_plots(
     dataframe,
     labels,
     centroids,
+    execution_time
 ):
     figures = []
-
-    # Plot 1: Elbow graph original
-    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
-
-    elbow_axis.plot(
-        list(k_values),
-        inertias,
-        marker="o",
-    )
-
-    elbow_axis.axvline(
-        optimal_k,
-        color="red",
-        linestyle="--",
-        label=f"Chosen k = {optimal_k}",
-    )
-
-    elbow_axis.set_title("Elbow graph")
-    elbow_axis.set_xlabel("Number of clusters (k)")
-    elbow_axis.set_ylabel("Inertia")
-    elbow_axis.legend()
-    elbow_axis.grid(alpha=0.3)
-
-    figures.append(elbow_figure)
 
     # Plot 2: Elbow graph with the perpendicular distance
     proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
@@ -333,6 +315,71 @@ def create_plots(
     )
 
     figures.append(heatmap_figure)
+    # Plot 5: Amdahl's Law vs Real Experimental Speedup
+    amdahl_figure, amdahl_axis = plt.subplots(figsize=(9, 6))
+
+    num_cores = threads or 16
+    thread_range = np.arange(1, num_cores + 1)
+
+    # Ley de Amdahl teórica: p=0.90 y p=0.95
+    p_90, p_95 = 0.90, 0.95
+    amdahl_90 = 1 / ((1 - p_90) + (p_90 / thread_range))
+    amdahl_95 = 1 / ((1 - p_95) + (p_95 / thread_range))
+
+    # Cálculo del Speedup Real alcanzado en la ejecución
+    real_speedup = serial_execution_time / execution_time
+
+    amdahl_axis.plot(
+        thread_range,
+        amdahl_95,
+        "r--",
+        linewidth=2,
+        label="Amdahl Law (Theoretical p=95%)",
+    )
+    amdahl_axis.plot(
+        thread_range,
+        amdahl_90,
+        color="orange",
+        linestyle="--",
+        linewidth=2,
+        label="Amdahl Law (Theoretical p=90%)",
+    )
+    amdahl_axis.plot(
+        thread_range,
+        thread_range,
+        "k:",
+        alpha=0.4,
+        label="Ideal Linear Speedup (S = N)",
+    )
+
+    amdahl_axis.scatter(
+        [num_cores],
+        [real_speedup],
+        color="#2b5c8f",
+        s=150,
+        zorder=5,
+        marker="o",
+        label=f"Experimental Speedup ({real_speedup:.2f}x)",
+    )
+
+    amdahl_axis.annotate(
+        f"Real: {real_speedup:.2f}x\n(N={num_cores} threads)",
+        xy=(num_cores, real_speedup),
+        xytext=(num_cores - 5, real_speedup + 1.5),
+        arrowprops=dict(facecolor="black", shrink=0.05, width=1, headwidth=6),
+        fontsize=10,
+        bbox=dict(boxstyle="round,pad=0.3", fc="yellow", alpha=0.3),
+    )
+
+    amdahl_axis.set_title("Theoretical Amdahl's Law vs Real Experimental Speedup", fontsize=13)
+    amdahl_axis.set_xlabel("Number of Threads / Cores (N)", fontsize=11)
+    amdahl_axis.set_ylabel("Speedup (S)", fontsize=11)
+    amdahl_axis.set_xticks(thread_range)
+    amdahl_axis.grid(True, linestyle=":", alpha=0.6)
+    amdahl_axis.legend(loc="upper left")
+    
+
+    figures.append(amdahl_figure)
 
     return figures
 
@@ -395,6 +442,7 @@ def main():
         dataframe,
         labels,
         centroids,
+        execution_time
     )
 
     for figure in figures:

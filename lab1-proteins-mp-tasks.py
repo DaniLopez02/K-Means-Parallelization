@@ -6,12 +6,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-proteins = "proteins.csv"
+proteins = "proteins2.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
+#Automatically detect the number of cores
+cores = multiprocessing.cpu_count()
 
 
 def assign_clusters(data, centroids):
@@ -84,7 +86,7 @@ def calculate_elbow_parallel(data, k_values):
     """Ejecuta K-means para todos los valores de k en paralelo sobre los núcleos de la CPU."""
     args = [(data, k, seed) for k in k_values]
 
-    num_cores = multiprocessing.cpu_count()
+    num_cores = cores
 
     with multiprocessing.Pool(processes=num_cores) as pool:
         results = pool.starmap(_run_kmeans_worker, args, chunksize=1)
@@ -175,29 +177,7 @@ def create_plots(
 ):
     figures = []
 
-    # Plot 1: Elbow graph original
-    elbow_figure, elbow_axis = plt.subplots(figsize=(8, 5))
-
-    elbow_axis.plot(
-        list(k_values),
-        inertias,
-        marker="o",
-    )
-
-    elbow_axis.axvline(
-        optimal_k,
-        color="red",
-        linestyle="--",
-        label=f"Chosen k = {optimal_k}",
-    )
-
-    elbow_axis.set_title("Elbow graph")
-    elbow_axis.set_xlabel("Number of clusters (k)")
-    elbow_axis.set_ylabel("Inertia")
-    elbow_axis.legend()
-    elbow_axis.grid(alpha=0.3)
-
-    figures.append(elbow_figure)
+    
 
     # Plot 2: Elbow graph with the perpendicular distance
     proj_figure, proj_axis = plt.subplots(figsize=(8, 5))
@@ -338,7 +318,7 @@ def create_plots(
 
 def main():
     start_time = time.perf_counter()
-
+    print("Number of cores: workers", cores)
     dataframe = pd.read_csv(proteins)
     dataframe["sequence_length"] = dataframe["sequence"].str.len()
 
@@ -348,7 +328,7 @@ def main():
 
     print(f"Rows read: {len(dataframe):,}")
     print("Calculating elbow values...")
-
+    
     # CÁLCULO PARALELIZADO
     inertias = calculate_elbow_parallel(data, k_values)
 
