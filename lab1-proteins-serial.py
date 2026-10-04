@@ -13,30 +13,14 @@ plot_sample_size = 50_000
 
 
 def assign_clusters(data, centroids):
-    """
-    Assign every protein to the closest centroid.
-
-    data contains [enzyme, hydrofob] for every protein.
-    centroids contains the current centre of every cluster.
-    """
-    # Calculate squared Euclidean distance from each protein
-    # to each centroid.
-    squared_distances = np.sum(
-        (data[:, np.newaxis, :] - centroids[np.newaxis, :, :]) ** 2,
-        axis=2,
-    )
-
+    # Calculate squared Euclidean distance from each protein to each centroid.
+    squared_distances = np.sum((data[:, np.newaxis, :] - centroids[np.newaxis, :, :]) ** 2,axis=2,)
     # For each protein, return the index of the closest centroid.
     return np.argmin(squared_distances, axis=1)
 
 
 def update_centroids(data, labels, old_centroids, k):
-    """
-    Calculate a new centroid for every cluster.
 
-    A centroid is the average enzyme and hydrofob value
-    of all proteins assigned to that cluster.
-    """
     centroids = old_centroids.copy()
 
     for cluster_id in range(k):
@@ -51,13 +35,7 @@ def update_centroids(data, labels, old_centroids, k):
     return centroids
 
 
-def kmeans(
-    data,
-    k,
-    max_iter=max_iterations,
-    tolerance=tolerance,
-    seed=seed,
-):
+def kmeans(data,k,max_iter=max_iterations,tolerance=tolerance,seed=seed,):
     """
     Run the K-means algorithm.
 
@@ -71,11 +49,7 @@ def kmeans(
     rng = np.random.default_rng(seed)
 
     # Select k different proteins randomly as initial centroids.
-    initial_indices = rng.choice(
-        len(data),
-        size=k,
-        replace=False,
-    )
+    initial_indices = rng.choice(len(data),size=k,replace=False,)
 
     centroids = data[initial_indices].copy()
 
@@ -84,17 +58,10 @@ def kmeans(
         labels = assign_clusters(data, centroids)
 
         # Step 2: Recalculate centroid positions.
-        new_centroids = update_centroids(
-            data,
-            labels,
-            centroids,
-            k,
-        )
+        new_centroids = update_centroids(data,labels,centroids,k,)
 
         # Measure how much the centroids moved.
-        centroid_movement = np.linalg.norm(
-            new_centroids - centroids
-        )
+        centroid_movement = np.linalg.norm(new_centroids - centroids)
 
         centroids = new_centroids
 
@@ -105,29 +72,17 @@ def kmeans(
     # One final assignment using the final centroids.
     labels = assign_clusters(data, centroids)
 
-    # Inertia is the total squared distance between every protein
-    # and the centroid of its assigned cluster.
-    inertia = float(
-        np.sum((data - centroids[labels]) ** 2)
-    )
+    # Inertia is the total squared distance between every protein and the centroid of its assigned cluster.
+    inertia = float(np.sum((data - centroids[labels]) ** 2))
 
     return labels, centroids, inertia, iteration + 1
 
 
 def calculate_elbow(data, k_values):
-    """
-    Run K-means with different values of k.
-
-    The resulting inertia values are used to create the elbow graph.
-    """
     inertias = []
 
     for k in k_values:
-        _, _, inertia, iterations = kmeans(
-            data,
-            k,
-            seed=seed + k,
-        )
+        _, _, inertia, iterations = kmeans(data,k,seed=seed + k,)
 
         inertias.append(inertia)
 
@@ -141,12 +96,6 @@ def calculate_elbow(data, k_values):
 
 
 def choose_optimal_k(k_values, inertias):
-    """
-    Choose the elbow point.
-
-    The selected point has the greatest distance from the straight
-    line joining the first and final points of the elbow curve.
-    """
 
     k_values = np.asarray(list(k_values), dtype=float)
     inertias = np.asarray(inertias, dtype=float)
@@ -172,10 +121,7 @@ def choose_optimal_k(k_values, inertias):
         return int(k_values[0])
 
     # Perpendicular distance from every elbow point to the line.
-    distances = np.abs(
-        line[0] * (first_point[1] - y)
-        - (first_point[0] - x) * line[1]
-    ) / line_length
+    distances = np.abs(line[0] * (first_point[1] - y)- (first_point[0] - x) * line[1]) / line_length
 
     return int(k_values[np.argmax(distances)])
 
@@ -186,11 +132,6 @@ def find_longest_sequence_cluster(dataframe):
 
     If more than one cluster has the same maximum sequence length,
     select the one with the greatest hydrofob value.
-
-    Returns:
-        cluster_id
-        maximum_sequence_length
-        average_sequence_length
     """
 
     statistics = dataframe.groupby("cluster").agg(
