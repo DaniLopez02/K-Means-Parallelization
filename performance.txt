@@ -14,11 +14,34 @@ Daniel Lopez (2000000 dataset)
 
     -lab1-proteins-serial           -Execution time (serial): 70.3763 seconds
 -----------------------------------------------------------------------------
-Explication: In the current benchmarks, multithreading with task parallelism (th-tasks at 40.64s) achieves the fastest e
-xecution time for 2,000,000 records because all worker threads share the same RAM address space without data-copying overhead,
-while NumPy’s internal C code releases Python's Global Interpreter Lock (GIL) during heavy matrix operations
-(np.sum, np.argmin), allowing true parallel execution. However, if the algorithm were rewritten in pure, native Python 
-without NumPy, the performance hierarchy would shift drastically toward multiprocessing: pure Python code forces the GIL 
-to remain fully active, completely bottlenecking multithreading into single-core sequential execution, whereas 
-multiprocessing bypasses the GIL entirely by spawning isolated Python interpreters across all 16 CPU cores, making its 
-core-scaling benefits vastly outweigh the memory-serialization (IPC) overhead.
+André Correia (2,000,000-row dataset)
+
+    Hardware Parameter      Specification Details
+    Laptop Model            Apple MacBook Air
+    Processor (CPU)         Apple M4 (10 cores)
+    System Memory (RAM)     24 GB
+    Operating System        macOS 27.0.1
+
+    -lab1-proteins-mp-data
+      Execution time (multiprocessing, data parallelism):
+      _____ seconds (10 workers)
+
+    -lab1-proteins-mp-tasks
+      Execution time (multiprocessing, task parallelism):
+      _____ seconds (10 workers)
+
+    -lab1-proteins-th-data
+      Execution time (threading, data parallelism):
+      _____ seconds (10 threads)
+
+    -lab1-proteins-th-tasks
+      Execution time (threading, task parallelism):
+      _____ seconds (10 threads)
+
+    -lab1-proteins-serial
+      Execution time (serial):
+      _____ seconds
+
+-----------------------------------------------------------------------------
+Timing method: Best total execution time from three runs of each program,
+using the same dataset and excluding plot creation and display.
