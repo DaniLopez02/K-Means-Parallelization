@@ -8,7 +8,7 @@ import pandas as pd
 import os
 
 
-proteins = "proteins2.csv"
+proteins = "proteins.csv"
 k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
