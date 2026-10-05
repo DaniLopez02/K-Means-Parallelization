@@ -24,23 +24,23 @@ André Correia (2,000,000-row dataset)
 
     -lab1-proteins-mp-data
       Execution time (multiprocessing, data parallelism):
-      _____ seconds (10 workers)
+      23.6146 seconds (10 workers)
 
     -lab1-proteins-mp-tasks
       Execution time (multiprocessing, task parallelism):
-      _____ seconds (10 workers)
+      10.2438 seconds (10 workers)
 
     -lab1-proteins-th-data
       Execution time (threading, data parallelism):
-      _____ seconds (10 threads)
+      15.3227 seconds (10 threads)
 
     -lab1-proteins-th-tasks
       Execution time (threading, task parallelism):
-      _____ seconds (10 threads)
+      9.3755 seconds (10 threads)
 
     -lab1-proteins-serial
       Execution time (serial):
-      _____ seconds
+      19.9070 seconds
 
 -----------------------------------------------------------------------------
 Timing method: Best total execution time from three runs of each program,
