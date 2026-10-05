@@ -163,7 +163,7 @@ def calculate_elbow(data, k_values, pool, number_of_workers):
             k,
             pool,
             number_of_workers,
-            random_seed=seed + k,
+            random_seed=seed,
         )
 
         inertias.append(inertia)

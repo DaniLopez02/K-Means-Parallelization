@@ -14,6 +14,7 @@ max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
+
 # Count the optimal number of threads but we could create whatever number we want
 threads = os.cpu_count()
 
@@ -163,7 +164,7 @@ def calculate_elbow(data, k_values, pool, number_of_threads):
             k,
             pool,
             number_of_threads,
-            random_seed=seed + k,
+            random_seed=seed,
         )
 
         inertias.append(inertia)

@@ -96,7 +96,7 @@ def _run_kmeans_worker(data, k, base_seed):
     _, _, inertia, iterations = kmeans(
         data,
         k,
-        seed=base_seed + k,
+        seed=base_seed,
     )
     return k, inertia, iterations
 
