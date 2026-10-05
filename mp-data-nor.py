@@ -14,6 +14,9 @@ tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
 
+# Messages are stored here and printed after the timer stops.
+messages = []
+
 # Detects the cores automatically
 workers = mp.cpu_count()
 
@@ -37,15 +40,31 @@ def normalize_features(data):
     return normalized_data, mean, std
 
 
+# Each worker process keeps its own copy of the data here.
+# It is filled once, when the pool is created, by init_worker().
+worker_data = None
+
+
+def init_worker(data):
+    """
+    Runs once in every worker process when the pool starts.
+    Stores the full normalized dataset so it never has to be sent again.
+    """
+    global worker_data
+    worker_data = data
+
+
 def assign_chunk(task):
     """
     Assign one chunk of proteins to their nearest centroids.
 
-    This function runs in a worker process.
+    This function runs in a worker process. It only receives the
+    row range (start, end) and the current centroids; the data
+    itself is already stored in the worker.
     """
-    data_chunk, centroids = task
+    start, end, centroids = task
 
-    proteins = data_chunk[:, np.newaxis, :]
+    proteins = worker_data[start:end, np.newaxis, :]
     cluster_centres = centroids[np.newaxis, :, :]
 
     squared_distances = np.sum(
@@ -58,15 +77,16 @@ def assign_chunk(task):
 
 def assign_clusters_parallel(data, centroids, pool, number_of_workers):
     """
-    Split the proteins, send chunks to workers, and join their labels.
+    Split the row indices between workers and join their labels.
 
-    The data chunks are sent again on every K-means iteration.
+    Only the row ranges and the centroids are sent on every
+    iteration, not the data.
     """
-    chunks = np.array_split(data, number_of_workers)
+    boundaries = np.linspace(0, len(data), number_of_workers + 1, dtype=int)
 
     tasks = [
-        (chunk, centroids)
-        for chunk in chunks
+        (boundaries[i], boundaries[i + 1], centroids)
+        for i in range(number_of_workers)
     ]
 
     # pool.map preserves the order of tasks.
@@ -168,7 +188,7 @@ def calculate_elbow(data, k_values, pool, number_of_workers):
 
         inertias.append(inertia)
 
-        print(
+        messages.append(
             f"k = {k}: "
             f"inertia = {inertia:.2f}, "
             f"iterations = {iterations}"
@@ -263,7 +283,8 @@ def create_plots(
     optimal_k,
     dataframe,
     labels,
-    centroids,
+    centroids_original,
+    centroids_scaled,
 ):
     """
     Create all required plots after timing has finished.
@@ -333,7 +354,7 @@ def create_plots(
 
     figures.append(proj_figure)
 
-    # Plot 3: Clusters and centroids
+    # Plot 2: Clusters and centroids in original data scale
     sample_size = min(plot_sample_size, len(dataframe))
 
     rng = np.random.default_rng(seed)
@@ -356,8 +377,8 @@ def create_plots(
     )
 
     clusters_axis.scatter(
-        centroids[:, 0],
-        centroids[:, 1],
+        centroids_original[:, 0],
+        centroids_original[:, 1],
         c="black",
         marker="X",
         s=180,
@@ -373,16 +394,16 @@ def create_plots(
 
     figures.append(clusters_figure)
 
-    # Plot 4: Heat map of centroid attributes
+    # Plot 3: Heat map of normalized centroid attributes
     heatmap_figure, heatmap_axis = plt.subplots(figsize=(7, 5))
 
     image = heatmap_axis.imshow(
-        centroids,
+        centroids_scaled,
         cmap="viridis",
         aspect="auto",
     )
 
-    heatmap_axis.set_title("Heat map of cluster centroids")
+    heatmap_axis.set_title("Heat map of normalized cluster centroids")
     heatmap_axis.set_xlabel("Attribute")
     heatmap_axis.set_ylabel("Cluster")
 
@@ -392,17 +413,17 @@ def create_plots(
     )
 
     heatmap_axis.set_yticks(
-        range(len(centroids)),
+        range(len(centroids_scaled)),
         labels=[
             f"Cluster {cluster_id}"
-            for cluster_id in range(len(centroids))
+            for cluster_id in range(len(centroids_scaled))
         ],
     )
 
     heatmap_figure.colorbar(
         image,
         ax=heatmap_axis,
-        label="Centroid value",
+        label="Z-score Centroid Value",
     )
 
     figures.append(heatmap_figure)
@@ -415,7 +436,6 @@ def main():
     start_time = time.perf_counter()
 
     dataframe = pd.read_csv(proteins)
-    print("Workers:", workers)
 
     # This column is created in memory; proteins.csv is unchanged.
     dataframe["sequence_length"] = dataframe["sequence"].str.len()
@@ -429,14 +449,18 @@ def main():
 
     number_of_workers = min(workers, len(data))
 
-    print(f"Rows read: {len(dataframe):,}")
-    print(f"Worker processes: {number_of_workers}")
+    messages.append(f"Rows read: {len(dataframe):,}")
+    messages.append(f"Worker processes: {number_of_workers}")
 
     # Reuse the same worker pool for every k and the final run.
     context = mp.get_context("spawn")
 
-    with context.Pool(processes=number_of_workers) as pool:
-        print("Calculating elbow values...")
+    with context.Pool(
+        processes=number_of_workers,
+        initializer=init_worker,
+        initargs=(data_scaled,),
+    ) as pool:
+        messages.append("Calculating elbow values...")
 
         inertias = calculate_elbow(
             data_scaled,
@@ -450,8 +474,8 @@ def main():
             inertias,
         )
 
-        print(f"Chosen optimal k: {optimal_k}")
-        print("Running final K-means clustering...")
+        messages.append(f"Chosen optimal k: {optimal_k}")
+        messages.append("Running final K-means clustering...")
 
         labels, centroids_scaled, final_inertia, final_iterations = (
             kmeans(
@@ -473,6 +497,10 @@ def main():
 
     # End timing before producing or displaying figures.
     execution_time = time.perf_counter() - start_time
+
+    # Print all messages stored during the timed phase.
+    for message in messages:
+        print(message)
 
     print()
     print(f"Final inertia: {final_inertia:.2f}")
@@ -497,6 +525,7 @@ def main():
         dataframe,
         labels,
         centroids_original,
+        centroids_scaled,
     )
 
     for figure in figures:

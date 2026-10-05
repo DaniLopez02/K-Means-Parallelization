@@ -13,6 +13,7 @@ k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
+messages = []
 plot_sample_size = 50_000
 
 # Count the optimal number of threads but we could create whatever number we want
@@ -169,7 +170,7 @@ def calculate_elbow(data, k_values, pool, number_of_threads):
 
         inertias.append(inertia)
 
-        print(
+        messages.append(
             f"k = {k}: "
             f"inertia = {inertia:.2f}, "
             f"iterations = {iterations}"
@@ -429,12 +430,12 @@ def main():
 
     number_of_threads = min(threads, len(data))
 
-    print(f"Rows read: {len(dataframe):,}")
-    print(f"Worker threads: {number_of_threads}")
+    messages.append(f"Rows read: {len(dataframe):,}")
+    messages.append(f"Worker threads: {number_of_threads}")
 
     # Reuse the same thread pool for every k and the final run.
     with ThreadPool(processes=number_of_threads) as pool:
-        print("Calculating elbow values...")
+        messages.append("Calculating elbow values...")
 
         inertias = calculate_elbow(
             data_scaled,
@@ -448,8 +449,8 @@ def main():
             inertias,
         )
 
-        print(f"Chosen optimal k: {optimal_k}")
-        print("Running final K-means clustering...")
+        messages.append(f"Chosen optimal k: {optimal_k}")
+        messages.append("Running final K-means clustering...")
 
         labels, centroids_scaled, final_inertia, final_iterations = (
             kmeans(
@@ -472,6 +473,9 @@ def main():
     # End timing before producing or displaying figures.
     execution_time = time.perf_counter() - start_time
 
+    for message in messages:
+        print(message)
+        
     print()
     print(f"Final inertia: {final_inertia:.2f}")
     print(f"Final K-means iterations: {final_iterations}")

@@ -9,6 +9,7 @@ k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
+messages = []
 plot_sample_size = 50_000
 
 
@@ -127,11 +128,12 @@ def calculate_elbow(data, k_values):
 
         inertias.append(inertia)
 
-        print(
+        messages.append(
             f"k = {k}: "
             f"inertia = {inertia:.2f}, "
             f"iterations = {iterations}"
         )
+
 
     return np.array(inertias)
 
@@ -377,8 +379,8 @@ def main():
     # Normalize data using Z-score standardization before running K-means
     data_scaled, mean, std = normalize_features(data)
 
-    print(f"Rows read: {len(dataframe):,}")
-    print("Calculating elbow values...")
+    messages.append(f"Rows read: {len(dataframe):,}")
+    messages.append("Calculating elbow values...")
 
     # Test values of k from 1 to 10 on normalized data
     inertias = calculate_elbow(data_scaled, k_values)
@@ -386,8 +388,8 @@ def main():
     # Select the optimum number of clusters.
     optimal_k = choose_optimal_k(k_values, inertias)
 
-    print(f"Chosen optimal k: {optimal_k}")
-    print("Running final K-means clustering...")
+    messages.append(f"Chosen optimal k: {optimal_k}")
+    messages.append("Running final K-means clustering...")
 
     # Run final clustering with selected k on normalized data.
     labels, centroids_scaled, final_inertia, final_iterations = kmeans(
@@ -409,6 +411,8 @@ def main():
     # Timing stops before plots are created and displayed.
     end_time = time.perf_counter()
     execution_time = end_time - start_time
+    for message in messages:
+        print(message)
 
     print()
     print(f"Final inertia: {final_inertia:.2f}")

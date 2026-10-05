@@ -11,6 +11,7 @@ k_values = range(1, 11)
 max_iterations = 100
 tolerance = 0.0001
 seed = 42
+messages = []
 plot_sample_size = 50_000
 # Automatically detect the number of cores
 cores = multiprocessing.cpu_count()
@@ -116,7 +117,7 @@ def calculate_elbow_parallel(data, k_values):
     inertias = []
     for k, inertia, iterations in results:
         inertias.append(inertia)
-        print(
+        messages.append(
             f"k = {k}: "
             f"inertia = {inertia:.2f}, "
             f"iterations = {iterations}"
@@ -335,7 +336,7 @@ def create_plots(
 
 def main():
     start_time = time.perf_counter()
-    print("Number of cores: workers", cores)
+    messages.append(f"Number of workers: {cores}")
     dataframe = pd.read_csv(proteins)
     dataframe["sequence_length"] = dataframe["sequence"].str.len()
 
@@ -346,16 +347,16 @@ def main():
     # Normalize data using Z-score standardization before running K-means
     data_scaled, mean, std = normalize_features(data)
 
-    print(f"Rows read: {len(dataframe):,}")
-    print("Calculating elbow values...")
+    messages.append(f"Rows read: {len(dataframe):,}")
+    messages.append("Calculating elbow values...")
 
     # CÁLCULO PARALELIZADO
     inertias = calculate_elbow_parallel(data_scaled, k_values)
 
     optimal_k = choose_optimal_k(k_values, inertias)
 
-    print(f"Chosen optimal k: {optimal_k}")
-    print("Running final K-means clustering...")
+    messages.append(f"Chosen optimal k: {optimal_k}")
+    messages.append("Running final K-means clustering...")
 
     labels, centroids_scaled, final_inertia, final_iterations = kmeans(
         data_scaled,
@@ -374,6 +375,8 @@ def main():
     end_time = time.perf_counter()
     execution_time = end_time - start_time
 
+    for message in messages:
+        print(message)
     print()
     print(f"Final inertia: {final_inertia:.2f}")
     print(f"Final K-means iterations: {final_iterations}")
