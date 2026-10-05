@@ -43,5 +43,38 @@ André Correia (2,000,000-row dataset)
       19.9070 seconds
 
 -----------------------------------------------------------------------------
-Timing method: Best total execution time from three runs of each program,
-using the same dataset and excluding plot creation and display.
+Timing method for the entries above: Best total execution time from three runs
+of each program, using the same dataset and excluding plot creation and display.
+
+-----------------------------------------------------------------------------
+Pablo (2,000,000-row dataset)
+
+    Hardware Parameter      Specification Details
+    Laptop Model            HP Laptop 15s-eq2xxx
+    Processor (CPU)         AMD Ryzen 5 5500U (6 cores / 12 threads @ 2.1 GHz)
+    System Memory (RAM)     16 GB
+    Operating System        Windows 11 Home 64-bit
+
+    -lab1-proteins-mp-data
+      Execution time (multiprocessing, data parallelism):
+      114.9335 seconds (12 workers)
+
+    -lab1-proteins-mp-tasks
+      Execution time (multiprocessing, task parallelism):
+      69.0948 seconds (12 workers)
+
+    -lab1-proteins-th-data
+      Execution time (threading, data parallelism):
+      85.5134 seconds (12 threads)
+
+    -lab1-proteins-th-tasks
+      Execution time (threading, task parallelism):
+      64.8186 seconds (12 threads configured via os.cpu_count(); not printed)
+
+    -lab1-proteins-serial
+      Execution time (serial):
+      142.8070 seconds
+
+Timing method: One execution of each program is present in the supplied output,
+excluding plot creation and display. Confirmation that these are the best times
+from three runs is pending.
