@@ -47,7 +47,7 @@ Timing method for the entries above: Best total execution time from three runs
 of each program, using the same dataset and excluding plot creation and display.
 
 -----------------------------------------------------------------------------
-Pablo (2,000,000-row dataset)
+Pablo (2,000,000-row dataset, normalized versions)
 
     Hardware Parameter      Specification Details
     Laptop Model            HP Laptop 15s-eq2xxx
@@ -55,25 +55,25 @@ Pablo (2,000,000-row dataset)
     System Memory (RAM)     16 GB
     Operating System        Windows 11 Home 64-bit
 
-    -lab1-proteins-mp-data
+    -mp-data-nor.py
       Execution time (multiprocessing, data parallelism):
-      114.9335 seconds (12 workers)
+      61.4388 seconds (12 workers)
 
-    -lab1-proteins-mp-tasks
+    -mp-task-nor.py
       Execution time (multiprocessing, task parallelism):
-      69.0948 seconds (12 workers)
+      30.8866 seconds (12 workers)
 
-    -lab1-proteins-th-data
+    -th-data-nor.py
       Execution time (threading, data parallelism):
-      85.5134 seconds (12 threads)
+      36.0528 seconds (12 threads)
 
-    -lab1-proteins-th-tasks
+    -th-task-nor.py
       Execution time (threading, task parallelism):
-      64.8186 seconds (12 threads configured via os.cpu_count(); not printed)
+      26.9254 seconds (12 threads configured via os.cpu_count(); not printed)
 
-    -lab1-proteins-serial
+    -serial-nor.py
       Execution time (serial):
-      142.8070 seconds
+      54.3620 seconds
 
 Timing method: One execution of each program is present in the supplied output,
 excluding plot creation and display. Confirmation that these are the best times
