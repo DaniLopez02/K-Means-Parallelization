@@ -13,8 +13,6 @@ max_iterations = 100
 tolerance = 0.0001
 seed = 42
 plot_sample_size = 50_000
-
-# Messages are stored here and printed after the timer stops.
 messages = []
 
 # Detects the cores automatically
